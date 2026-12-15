@@ -4,7 +4,7 @@ on:
   push:
     tags: ["v*"]
 env:
-  GODOT_CPP_REF: "4.3"   # branch of godot-cpp; binaries stay compatible with newer Godot 4.x
+  GODOT_CPP_REF: "4.3"
 jobs:
   test-core:
     runs-on: ubuntu-latest
@@ -31,14 +31,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { ndk-version: r23c }
-
+        with: { python-version: "3.12" }
       - run: pip install scons
       - name: Android NDK
         if: matrix.platform == 'android'
         id: ndk
         uses: nttld/setup-ndk@v1
-        with: { ndk-version: r26d }
+        with: { ndk-version: r23c }
       - name: godot-cpp
         run: git clone --depth 1 --branch ${{ env.GODOT_CPP_REF }} https://github.com/godotengine/godot-cpp extension/godot-cpp
       - name: Build
@@ -47,6 +46,11 @@ jobs:
         env:
           ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
         run: |
+          if [ "${{ matrix.platform }}" = "android" ]; then
+            sudo mkdir -p /usr/local/lib/android/sdk/ndk
+            sudo rm -rf /usr/local/lib/android/sdk/ndk/23.2.8568313
+            sudo ln -s "$ANDROID_NDK_ROOT" /usr/local/lib/android/sdk/ndk/23.2.8568313
+          fi
           for t in template_debug template_release; do
             scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=$t -j4
           done
