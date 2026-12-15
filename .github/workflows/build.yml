@@ -1,0 +1,65 @@
+name: build-mtree-extension
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+env:
+  GODOT_CPP_REF: "4.3"   # branch of godot-cpp; binaries stay compatible with newer Godot 4.x
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core unchanged + bridge tests
+        run: |
+          (cd extension/third_party/mtree && sha256sum -c ../MTREE_SOURCE.sha256 --quiet)
+          cd extension
+          SRCS=$(find third_party/mtree/source -name '*.cpp')
+          g++ -std=c++20 -O1 -fexceptions -I third_party/mtree -I src $SRCS src/mtree_bridge.cpp tests/test_bridge.cpp -o /tmp/tb && /tmp/tb
+          g++ -std=c++20 -O1 -fexceptions -I third_party/mtree -I src $SRCS src/mtree_bridge.cpp tests/test_schema.cpp -o /tmp/ts && /tmp/ts tests/schema_defaults.txt
+  build:
+    needs: test-core
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  platform: linux,   arch: x86_64 }
+          - { os: windows-latest, platform: windows, arch: x86_64 }
+          - { os: macos-latest,   platform: macos,   arch: universal }
+          - { os: ubuntu-latest,  platform: android, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install scons
+      - name: Android NDK
+        if: matrix.platform == 'android'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with: { ndk-version: r26d }
+      - name: godot-cpp
+        run: git clone --depth 1 --branch ${{ env.GODOT_CPP_REF }} https://github.com/godotengine/godot-cpp extension/godot-cpp
+      - name: Build
+        shell: bash
+        working-directory: extension
+        env:
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          for t in template_debug template_release; do
+            scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=$t -j4
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtree-${{ matrix.platform }}-${{ matrix.arch }}
+          path: addons/mtree/bin/*
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: addons/mtree/bin, pattern: "mtree-*", merge-multiple: true }
+      - run: zip -r mtree-addon.zip addons
+      - uses: actions/upload-artifact@v4
+        with: { name: mtree-addon-complete, path: mtree-addon.zip }
