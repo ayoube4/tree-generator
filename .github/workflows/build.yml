@@ -46,13 +46,16 @@ jobs:
         env:
           ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
         run: |
-          EXTRA=""
           if [ "${{ matrix.platform }}" = "android" ]; then
-            EXTRA="ANDROID_NDK_ROOT=${{ steps.ndk.outputs.ndk-path }}"
-            echo "NDK: ${{ steps.ndk.outputs.ndk-path }}"; ls "${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt"
+            # godot-cpp 4.3 hardcodes $ANDROID_HOME/ndk/23.2.8568313 and ignores ANDROID_NDK_ROOT
+            NDK="${{ steps.ndk.outputs.ndk-path }}"
+            AH="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+            sudo mkdir -p "$AH/ndk"
+            sudo ln -sfn "$NDK" "$AH/ndk/23.2.8568313"
+            ls "$AH/ndk/23.2.8568313/toolchains/llvm/prebuilt"
           fi
           for t in template_debug template_release; do
-            scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=$t $EXTRA -j4
+            scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=$t -j4
           done
       - uses: actions/upload-artifact@v4
         with:
