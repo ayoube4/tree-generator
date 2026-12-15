@@ -31,7 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
+        with: { ndk-version: r23c }
+
       - run: pip install scons
       - name: Android NDK
         if: matrix.platform == 'android'
