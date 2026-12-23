@@ -2,7 +2,9 @@ name: build-mtree-extension
 on:
   workflow_dispatch:
   push:
+    branches: ["main"]
     tags: ["v*"]
+
 env:
   GODOT_CPP_REF: "4.3"   # branch of godot-cpp; binaries stay compatible with newer Godot 4.x
 jobs:
