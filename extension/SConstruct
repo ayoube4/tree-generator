@@ -1,0 +1,37 @@
+#!/usr/bin/env python
+# Builds addons/mtree/bin/libmtree.<platform>.<target>.<arch>.<ext>
+#   git clone --depth 1 --branch 4.3 https://github.com/godotengine/godot-cpp extension/godot-cpp
+#   cd extension && scons platform=linux target=template_debug
+import os
+
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src/", "third_party/mtree/"])  # "source/..." and <Eigen/...> resolve from third_party/mtree
+
+# MTree core + bridge: C++20, RTTI and exceptions ON (the core throws and uses dynamic_cast).
+# godot-cpp may turn those off globally, so only these objects get their own flags.
+core_env = env.Clone()
+is_msvc = bool(env.get("is_msvc", False))
+if is_msvc:
+    core_env.Append(CXXFLAGS=["/std:c++20", "/EHsc", "/GR"])
+    core_env["CPPDEFINES"] = [d for d in core_env.get("CPPDEFINES", []) if not (
+        d == "_HAS_EXCEPTIONS" or (isinstance(d, (tuple, list)) and d[0] == "_HAS_EXCEPTIONS"))]
+else:
+    core_env.Append(CXXFLAGS=["-std=c++20", "-fexceptions", "-frtti"])
+
+glue_sources = [
+    "src/register_types.cpp",
+    "src/mtree_core.cpp",
+]
+core_sources = ["src/mtree_bridge.cpp"]
+for root, _dirs, files in os.walk("third_party/mtree/source"):
+    core_sources += [os.path.join(root, f) for f in files if f.endswith(".cpp")]
+
+objects = [env.SharedObject(s) for s in glue_sources] + [core_env.SharedObject(s) for s in core_sources]
+
+if env["platform"] == "macos":
+    target = "../addons/mtree/bin/libmtree{}.dylib".format(env["suffix"])
+else:
+    target = "../addons/mtree/bin/libmtree{}{}".format(env["suffix"], env["SHLIBSUFFIX"])
+
+library = env.SharedLibrary(target, source=objects)
+Default(library)

@@ -1,0 +1,9 @@
+extension/godot-cpp/
+*.os
+*.o
+*.obj
+*.lib
+*.exp
+.sconsign*.dblite
+addons/mtree/bin/*
+!addons/mtree/bin/.gitkeep
